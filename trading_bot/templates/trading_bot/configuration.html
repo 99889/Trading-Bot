@@ -1,0 +1,238 @@
+{% extends 'trading_bot/base.html' %}
+
+{% block title %}Configuration - Binance Trading Bot{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h4><i class="fas fa-cog me-2"></i>Trading Bot Configuration</h4>
+                <p class="text-muted mb-0">Configure your Binance API credentials and trading preferences</p>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <strong>Security Notice:</strong> Your API credentials are encrypted and stored securely. 
+                    We recommend using Binance Testnet for safe trading practice.
+                </div>
+
+                <form method="post">
+                    {% csrf_token %}
+                    
+                    <!-- API Credentials Section -->
+                    <div class="mb-4">
+                        <h5><i class="fas fa-key me-2"></i>API Credentials</h5>
+                        <hr>
+                        
+                        <div class="mb-3">
+                            <label for="api_key" class="form-label">
+                                Binance API Key
+                                <i class="fas fa-question-circle text-muted" data-bs-toggle="tooltip" 
+                                   title="Your Binance API public key"></i>
+                            </label>
+                            <input type="text" class="form-control" id="api_key" name="api_key" 
+                                   value="{{ config.api_key }}" placeholder="Enter your Binance API key">
+                            <div class="form-text">
+                                Get your API credentials from 
+                                <a href="https://testnet.binancefuture.com" target="_blank">Binance Testnet</a>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="api_secret" class="form-label">
+                                Binance API Secret
+                                <i class="fas fa-question-circle text-muted" data-bs-toggle="tooltip" 
+                                   title="Your Binance API private key (keep this secure!)"></i>
+                            </label>
+                            <input type="password" class="form-control" id="api_secret" name="api_secret" 
+                                   value="{{ config.api_secret }}" placeholder="Enter your Binance API secret">
+                            <div class="form-text">
+                                <i class="fas fa-shield-alt text-success me-1"></i>
+                                This will be encrypted before storage
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Trading Mode Section -->
+                    <div class="mb-4">
+                        <h5><i class="fas fa-toggle-on me-2"></i>Trading Mode</h5>
+                        <hr>
+                        
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="testnet_enabled" 
+                                   name="testnet_enabled" {% if config.testnet_enabled %}checked{% endif %}>
+                            <label class="form-check-label" for="testnet_enabled">
+                                <strong>Enable Testnet Mode</strong>
+                                <div class="form-text">
+                                    <i class="fas fa-shield-alt text-success me-1"></i>
+                                    Recommended: Use testnet for safe trading without real money
+                                </div>
+                            </label>
+                        </div>
+                        
+                        {% if not config.testnet_enabled %}
+                        <div class="alert alert-danger mt-3">
+                            <i class="fas fa-exclamation-triangle me-2"></i>
+                            <strong>Warning:</strong> Testnet mode is disabled. This will use real money for trading!
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Connection Test Section -->
+                    {% if config.api_key and config.api_secret %}
+                    <div class="mb-4">
+                        <h5><i class="fas fa-plug me-2"></i>Connection Test</h5>
+                        <hr>
+                        
+                        <div class="d-flex align-items-center">
+                            <button type="button" class="btn btn-outline-primary me-3" id="testConnection">
+                                <i class="fas fa-sync me-1"></i>Test Connection
+                            </button>
+                            <div id="connectionStatus" class="d-none">
+                                <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+                                Testing connection...
+                            </div>
+                            <div id="connectionResult"></div>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Save Configuration -->
+                    <div class="d-flex justify-content-between align-items-center">
+                        <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary">
+                            <i class="fas fa-arrow-left me-1"></i>Back to Dashboard
+                        </a>
+                        <button type="submit" class="btn btn-success">
+                            <i class="fas fa-save me-1"></i>Save Configuration
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Help Section -->
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5><i class="fas fa-question-circle me-2"></i>Setup Help</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6><i class="fas fa-step-forward me-1"></i>Step 1: Create Testnet Account</h6>
+                        <ul class="list-unstyled">
+                            <li><i class="fas fa-external-link-alt text-primary me-2"></i>
+                                <a href="https://testnet.binancefuture.com" target="_blank">
+                                    Visit Binance Testnet
+                                </a>
+                            </li>
+                            <li><i class="fas fa-user-plus text-success me-2"></i>Create a new account</li>
+                            <li><i class="fas fa-key text-warning me-2"></i>Generate API credentials</li>
+                        </ul>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <h6><i class="fas fa-shield-alt me-1"></i>Step 2: API Permissions</h6>
+                        <ul class="list-unstyled">
+                            <li><i class="fas fa-check text-success me-2"></i>Enable Futures Trading</li>
+                            <li><i class="fas fa-check text-success me-2"></i>Enable Reading permissions</li>
+                            <li><i class="fas fa-times text-danger me-2"></i>
+                                <strong>Do NOT</strong> enable withdrawals
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+                
+                <div class="row mt-3">
+                    <div class="col-12">
+                        <div class="alert alert-warning">
+                            <i class="fas fa-exclamation-triangle me-2"></i>
+                            <strong>Important:</strong> 
+                            Never share your API credentials with anyone. Keep your API secret secure and 
+                            use IP restrictions when possible.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Initialize tooltips
+var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
+    return new bootstrap.Tooltip(tooltipTriggerEl);
+});
+
+// Test connection functionality
+document.getElementById('testConnection')?.addEventListener('click', async function() {
+    const statusDiv = document.getElementById('connectionStatus');
+    const resultDiv = document.getElementById('connectionResult');
+    const button = this;
+    
+    // Show loading state
+    button.disabled = true;
+    statusDiv.classList.remove('d-none');
+    resultDiv.innerHTML = '';
+    
+    try {
+        const response = await fetch('/api/account/', {
+            method: 'GET',
+            headers: {
+                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+                'Content-Type': 'application/json'
+            }
+        });
+        
+        const data = await response.json();
+        
+        statusDiv.classList.add('d-none');
+        
+        if (response.ok) {
+            resultDiv.innerHTML = `
+                <div class="alert alert-success">
+                    <i class="fas fa-check-circle me-2"></i>
+                    <strong>Connection successful!</strong> API credentials are working correctly.
+                </div>
+            `;
+        } else {
+            resultDiv.innerHTML = `
+                <div class="alert alert-danger">
+                    <i class="fas fa-times-circle me-2"></i>
+                    <strong>Connection failed:</strong> ${data.error || 'Unknown error'}
+                </div>
+            `;
+        }
+    } catch (error) {
+        statusDiv.classList.add('d-none');
+        resultDiv.innerHTML = `
+            <div class="alert alert-danger">
+                <i class="fas fa-times-circle me-2"></i>
+                <strong>Connection error:</strong> ${error.message}
+            </div>
+        `;
+    } finally {
+        button.disabled = false;
+    }
+});
+
+// Toggle password visibility
+function togglePasswordVisibility() {
+    const secretInput = document.getElementById('api_secret');
+    const toggleIcon = document.querySelector('#toggleSecret i');
+    
+    if (secretInput.type === 'password') {
+        secretInput.type = 'text';
+        toggleIcon.classList.remove('fa-eye');
+        toggleIcon.classList.add('fa-eye-slash');
+    } else {
+        secretInput.type = 'password';
+        toggleIcon.classList.remove('fa-eye-slash');
+        toggleIcon.classList.add('fa-eye');
+    }
+}
+</script>
+{% endblock %}

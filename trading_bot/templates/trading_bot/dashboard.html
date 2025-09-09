@@ -1,0 +1,600 @@
+{% extends 'trading_bot/base.html' %}
+
+{% block title %}Dashboard - Binance Trading Bot{% endblock %}
+
+{% block extra_css %}
+<style>
+    .order-card {
+        transition: transform 0.2s;
+    }
+    .order-card:hover {
+        transform: translateY(-2px);
+    }
+    .balance-card {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+    }
+    .trading-form {
+        background: #ffffff;
+        border-radius: 10px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h2><i class="fas fa-tachometer-alt me-2"></i>Trading Dashboard</h2>
+        <p class="text-muted">Manage your automated trading and monitor performance</p>
+    </div>
+</div>
+
+{% if not has_credentials %}
+<div class="alert alert-warning">
+    <i class="fas fa-exclamation-triangle me-2"></i>
+    <strong>API credentials not configured!</strong>
+    Please <a href="{% url 'configuration' %}" class="alert-link">configure your Binance API credentials</a> to start trading.
+</div>
+{% endif %}
+
+<div class="row g-4 mb-4">
+    <!-- Account Balance -->
+    <div class="col-lg-4">
+        <div class="card balance-card">
+            <div class="card-body">
+                <h5 class="card-title"><i class="fas fa-wallet me-2"></i>Account Balance</h5>
+                {% if account_info %}
+                    <h3 class="mb-0">${{ account_info.totalWalletBalance|default:"0.00" }}</h3>
+                    <small>Available: ${{ account_info.availableBalance|default:"0.00" }}</small>
+                {% else %}
+                    <h3 class="mb-0">--</h3>
+                    <small>Configure API to view balance</small>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <!-- Total Orders -->
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-body text-center">
+                <i class="fas fa-list-alt fa-2x text-primary mb-2"></i>
+                <h3 class="mb-0">{{ recent_orders|length }}</h3>
+                <small class="text-muted">Recent Orders</small>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Active Orders -->
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-body text-center">
+                <i class="fas fa-clock fa-2x text-warning mb-2"></i>
+                <h3 class="mb-0" id="active-orders-count">--</h3>
+                <small class="text-muted">Active Orders</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if has_credentials %}
+<div class="row g-4 mb-4">
+    <!-- Trading Forms -->
+    <div class="col-lg-8">
+        <div class="card trading-form">
+            <div class="card-header">
+                <ul class="nav nav-tabs card-header-tabs" id="orderTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="market-tab" data-bs-toggle="tab" data-bs-target="#market" type="button" role="tab">
+                            <i class="fas fa-bolt me-1"></i>Market Order
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="limit-tab" data-bs-toggle="tab" data-bs-target="#limit" type="button" role="tab">
+                            <i class="fas fa-chart-line me-1"></i>Limit Order
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="stop-tab" data-bs-toggle="tab" data-bs-target="#stop" type="button" role="tab">
+                            <i class="fas fa-stop-circle me-1"></i>Stop-Limit
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="oco-tab" data-bs-toggle="tab" data-bs-target="#oco" type="button" role="tab">
+                            <i class="fas fa-exchange-alt me-1"></i>OCO Order
+                        </button>
+                    </li>
+                </ul>
+            </div>
+            <div class="card-body">
+                <div class="tab-content" id="orderTabsContent">
+                    <!-- Market Order -->
+                    <div class="tab-pane fade show active" id="market" role="tabpanel">
+                        <form id="marketOrderForm">
+                            {% csrf_token %}
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="market-symbol" class="form-label">Symbol</label>
+                                    <input type="text" class="form-control" id="market-symbol" placeholder="BTCUSDT" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="market-side" class="form-label">Side</label>
+                                    <select class="form-select" id="market-side" required>
+                                        <option value="">Select Side</option>
+                                        <option value="BUY">Buy</option>
+                                        <option value="SELL">Sell</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="market-quantity" class="form-label">Quantity</label>
+                                    <input type="number" step="0.00000001" class="form-control" id="market-quantity" placeholder="0.001" required>
+                                </div>
+                                <div class="col-md-6 d-flex align-items-end">
+                                    <button type="submit" class="btn btn-trading w-100">
+                                        <i class="fas fa-bolt me-1"></i>Place Market Order
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                    
+                    <!-- Limit Order -->
+                    <div class="tab-pane fade" id="limit" role="tabpanel">
+                        <form id="limitOrderForm">
+                            {% csrf_token %}
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <label for="limit-symbol" class="form-label">Symbol</label>
+                                    <input type="text" class="form-control" id="limit-symbol" placeholder="BTCUSDT" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="limit-side" class="form-label">Side</label>
+                                    <select class="form-select" id="limit-side" required>
+                                        <option value="">Select Side</option>
+                                        <option value="BUY">Buy</option>
+                                        <option value="SELL">Sell</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="limit-quantity" class="form-label">Quantity</label>
+                                    <input type="number" step="0.00000001" class="form-control" id="limit-quantity" placeholder="0.001" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="limit-price" class="form-label">Price</label>
+                                    <input type="number" step="0.00000001" class="form-control" id="limit-price" placeholder="45000.00" required>
+                                </div>
+                                <div class="col-md-6 d-flex align-items-end">
+                                    <button type="submit" class="btn btn-primary w-100">
+                                        <i class="fas fa-chart-line me-1"></i>Place Limit Order
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                    
+                    <!-- Stop-Limit Order -->
+                    <div class="tab-pane fade" id="stop" role="tabpanel">
+                        <form id="stopOrderForm">
+                            {% csrf_token %}
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <label for="stop-symbol" class="form-label">Symbol</label>
+                                    <input type="text" class="form-control" id="stop-symbol" placeholder="BTCUSDT" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="stop-side" class="form-label">Side</label>
+                                    <select class="form-select" id="stop-side" required>
+                                        <option value="">Select Side</option>
+                                        <option value="BUY">Buy</option>
+                                        <option value="SELL">Sell</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="stop-quantity" class="form-label">Quantity</label>
+                                    <input type="number" step="0.00000001" class="form-control" id="stop-quantity" placeholder="0.001" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="stop-price" class="form-label">Limit Price</label>
+                                    <input type="number" step="0.00000001" class="form-control" id="stop-price" placeholder="45000.00" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="stop-stop-price" class="form-label">Stop Price</label>
+                                    <input type="number" step="0.00000001" class="form-control" id="stop-stop-price" placeholder="44000.00" required>
+                                </div>
+                                <div class="col-md-4 d-flex align-items-end">
+                                    <button type="submit" class="btn btn-warning w-100">
+                                        <i class="fas fa-stop-circle me-1"></i>Place Stop Order
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                    
+                    <!-- OCO Order -->
+                    <div class="tab-pane fade" id="oco" role="tabpanel">
+                        <form id="ocoOrderForm">
+                            {% csrf_token %}
+                            <div class="row g-3">
+                                <div class="col-md-3">
+                                    <label for="oco-symbol" class="form-label">Symbol</label>
+                                    <input type="text" class="form-control" id="oco-symbol" placeholder="BTCUSDT" required>
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="oco-side" class="form-label">Side</label>
+                                    <select class="form-select" id="oco-side" required>
+                                        <option value="">Select Side</option>
+                                        <option value="BUY">Buy</option>
+                                        <option value="SELL">Sell</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="oco-quantity" class="form-label">Quantity</label>
+                                    <input type="number" step="0.00000001" class="form-control" id="oco-quantity" placeholder="0.001" required>
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="oco-price" class="form-label">Limit Price</label>
+                                    <input type="number" step="0.00000001" class="form-control" id="oco-price" placeholder="46000.00" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="oco-stop-price" class="form-label">Stop Price</label>
+                                    <input type="number" step="0.00000001" class="form-control" id="oco-stop-price" placeholder="44000.00" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="oco-stop-limit-price" class="form-label">Stop Limit Price</label>
+                                    <input type="number" step="0.00000001" class="form-control" id="oco-stop-limit-price" placeholder="43800.00" required>
+                                </div>
+                                <div class="col-md-4 d-flex align-items-end">
+                                    <button type="submit" class="btn btn-success w-100">
+                                        <i class="fas fa-exchange-alt me-1"></i>Place OCO Order
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Quick Actions -->
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-bolt me-2"></i>Quick Actions</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <button class="btn btn-outline-primary" onclick="refreshAccountInfo()">
+                        <i class="fas fa-sync me-1"></i>Refresh Account
+                    </button>
+                    <button class="btn btn-outline-warning" onclick="getActiveOrders()">
+                        <i class="fas fa-list me-1"></i>View Active Orders
+                    </button>
+                    <button class="btn btn-outline-info" onclick="showTradingLogs()">
+                        <i class="fas fa-file-alt me-1"></i>View Logs
+                    </button>
+                    <button class="btn btn-outline-danger" onclick="cancelAllOrders()">
+                        <i class="fas fa-times me-1"></i>Cancel All Orders
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Recent Orders -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5><i class="fas fa-history me-2"></i>Recent Orders</h5>
+                <button class="btn btn-sm btn-outline-secondary" onclick="refreshOrders()">
+                    <i class="fas fa-sync me-1"></i>Refresh
+                </button>
+            </div>
+            <div class="card-body">
+                {% if recent_orders %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Symbol</th>
+                                <th>Side</th>
+                                <th>Type</th>
+                                <th>Quantity</th>
+                                <th>Price</th>
+                                <th>Status</th>
+                                <th>Created</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for order in recent_orders %}
+                            <tr>
+                                <td><strong>{{ order.symbol }}</strong></td>
+                                <td>
+                                    <span class="badge bg-{{ order.side|lower == 'buy' and 'success' or 'danger' }}">
+                                        {{ order.side }}
+                                    </span>
+                                </td>
+                                <td>{{ order.order_type }}</td>
+                                <td>{{ order.quantity }}</td>
+                                <td>{{ order.price|default:"MARKET" }}</td>
+                                <td>
+                                    <span class="badge bg-{{ order.status == 'FILLED' and 'success' or order.status == 'CANCELED' and 'secondary' or 'warning' }} status-badge">
+                                        {{ order.status }}
+                                    </span>
+                                </td>
+                                <td>{{ order.created_at|date:"M d, H:i" }}</td>
+                                <td>
+                                    {% if order.status == 'NEW' or order.status == 'PARTIALLY_FILLED' %}
+                                    <button class="btn btn-sm btn-outline-danger" onclick="cancelOrder('{{ order.symbol }}', '{{ order.order_id }}')">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center py-4">
+                    <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
+                    <p class="text-muted">No orders found. Place your first order using the forms above.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Logs -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5><i class="fas fa-file-alt me-2"></i>Recent Activity</h5>
+                <select class="form-select form-select-sm w-auto" id="logLevelFilter" onchange="filterLogs()">
+                    <option value="">All Levels</option>
+                    <option value="DEBUG">Debug</option>
+                    <option value="INFO">Info</option>
+                    <option value="WARNING">Warning</option>
+                    <option value="ERROR">Error</option>
+                </select>
+            </div>
+            <div class="card-body" style="max-height: 400px; overflow-y: auto;">
+                {% if recent_logs %}
+                <div id="logs-container">
+                    {% for log in recent_logs %}
+                    <div class="log-entry log-{{ log.level|lower }}" data-level="{{ log.level }}">
+                        <small class="text-muted">{{ log.timestamp|date:"H:i:s" }}</small>
+                        <span class="badge bg-{{ log.level == 'ERROR' and 'danger' or log.level == 'WARNING' and 'warning' or log.level == 'INFO' and 'info' or 'secondary' }} me-2">
+                            {{ log.level }}
+                        </span>
+                        {{ log.message }}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-4">
+                    <i class="fas fa-file-alt fa-3x text-muted mb-3"></i>
+                    <p class="text-muted">No activity logs found.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// CSRF token for API requests
+const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+// Utility function for API calls
+async function apiCall(url, method = 'GET', data = null) {
+    const config = {
+        method: method,
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken,
+        },
+    };
+    
+    if (data) {
+        config.body = JSON.stringify(data);
+    }
+    
+    try {
+        const response = await fetch(url, config);
+        const result = await response.json();
+        
+        if (!response.ok) {
+            throw new Error(result.error || 'API request failed');
+        }
+        
+        return result;
+    } catch (error) {
+        console.error('API Error:', error);
+        throw error;
+    }
+}
+
+// Show notification
+function showNotification(message, type = 'success') {
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+    alertDiv.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+    
+    const container = document.querySelector('.container');
+    container.insertBefore(alertDiv, container.firstChild);
+    
+    // Auto-remove after 5 seconds
+    setTimeout(() => {
+        alertDiv.remove();
+    }, 5000);
+}
+
+// Market Order Form
+document.getElementById('marketOrderForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const formData = {
+        symbol: document.getElementById('market-symbol').value.toUpperCase(),
+        side: document.getElementById('market-side').value,
+        quantity: parseFloat(document.getElementById('market-quantity').value)
+    };
+    
+    try {
+        const result = await apiCall('/api/orders/market/', 'POST', formData);
+        showNotification(result.message, 'success');
+        document.getElementById('marketOrderForm').reset();
+        refreshOrders();
+    } catch (error) {
+        showNotification(error.message, 'danger');
+    }
+});
+
+// Limit Order Form
+document.getElementById('limitOrderForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const formData = {
+        symbol: document.getElementById('limit-symbol').value.toUpperCase(),
+        side: document.getElementById('limit-side').value,
+        quantity: parseFloat(document.getElementById('limit-quantity').value),
+        price: parseFloat(document.getElementById('limit-price').value)
+    };
+    
+    try {
+        const result = await apiCall('/api/orders/limit/', 'POST', formData);
+        showNotification(result.message, 'success');
+        document.getElementById('limitOrderForm').reset();
+        refreshOrders();
+    } catch (error) {
+        showNotification(error.message, 'danger');
+    }
+});
+
+// Stop-Limit Order Form
+document.getElementById('stopOrderForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const formData = {
+        symbol: document.getElementById('stop-symbol').value.toUpperCase(),
+        side: document.getElementById('stop-side').value,
+        quantity: parseFloat(document.getElementById('stop-quantity').value),
+        price: parseFloat(document.getElementById('stop-price').value),
+        stop_price: parseFloat(document.getElementById('stop-stop-price').value)
+    };
+    
+    try {
+        const result = await apiCall('/api/orders/stop-limit/', 'POST', formData);
+        showNotification(result.message, 'success');
+        document.getElementById('stopOrderForm').reset();
+        refreshOrders();
+    } catch (error) {
+        showNotification(error.message, 'danger');
+    }
+});
+
+// OCO Order Form
+document.getElementById('ocoOrderForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const formData = {
+        symbol: document.getElementById('oco-symbol').value.toUpperCase(),
+        side: document.getElementById('oco-side').value,
+        quantity: parseFloat(document.getElementById('oco-quantity').value),
+        price: parseFloat(document.getElementById('oco-price').value),
+        stop_price: parseFloat(document.getElementById('oco-stop-price').value),
+        stop_limit_price: parseFloat(document.getElementById('oco-stop-limit-price').value)
+    };
+    
+    try {
+        const result = await apiCall('/api/orders/oco/', 'POST', formData);
+        showNotification(result.message, 'success');
+        document.getElementById('ocoOrderForm').reset();
+        refreshOrders();
+    } catch (error) {
+        showNotification(error.message, 'danger');
+    }
+});
+
+// Quick Actions
+async function refreshAccountInfo() {
+    try {
+        const result = await apiCall('/api/account/');
+        location.reload(); // Refresh page to show updated account info
+    } catch (error) {
+        showNotification(error.message, 'danger');
+    }
+}
+
+async function getActiveOrders() {
+    try {
+        const result = await apiCall('/api/orders/?limit=50');
+        const activeOrders = result.orders.filter(order => 
+            order.status === 'NEW' || order.status === 'PARTIALLY_FILLED'
+        );
+        document.getElementById('active-orders-count').textContent = activeOrders.length;
+        showNotification(`Found ${activeOrders.length} active orders`, 'info');
+    } catch (error) {
+        showNotification(error.message, 'danger');
+    }
+}
+
+async function cancelOrder(symbol, orderId) {
+    if (!confirm('Are you sure you want to cancel this order?')) return;
+    
+    try {
+        const result = await apiCall('/api/orders/cancel/', 'POST', {
+            symbol: symbol,
+            order_id: orderId
+        });
+        showNotification(result.message, 'success');
+        refreshOrders();
+    } catch (error) {
+        showNotification(error.message, 'danger');
+    }
+}
+
+function refreshOrders() {
+    location.reload();
+}
+
+function showTradingLogs() {
+    // Toggle logs visibility or refresh
+    const logsCard = document.querySelector('.card:last-child');
+    logsCard.scrollIntoView({ behavior: 'smooth' });
+}
+
+function filterLogs() {
+    const selectedLevel = document.getElementById('logLevelFilter').value;
+    const logEntries = document.querySelectorAll('.log-entry');
+    
+    logEntries.forEach(entry => {
+        const level = entry.getAttribute('data-level');
+        if (!selectedLevel || level === selectedLevel) {
+            entry.style.display = 'block';
+        } else {
+            entry.style.display = 'none';
+        }
+    });
+}
+
+// Load active orders count on page load
+document.addEventListener('DOMContentLoaded', () => {
+    if (document.getElementById('active-orders-count')) {
+        getActiveOrders();
+    }
+});
+</script>
+{% endblock %}
